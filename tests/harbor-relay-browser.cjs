@@ -9,7 +9,7 @@ async function holdUntil(page, key, button) {
   finally { await page.keyboard.up(key); }
 }
 (async () => {
-  const b = await chromium.launch({ executablePath: chrome });
+  const b = await chromium.launch({ executablePath: chrome, args: process.env.RWG_SOFTWARE_WEBGL === "1" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [] });
   try {
     const page = await b.newPage({ viewport: { width:1280, height:990 } });
     const errors = [];
@@ -18,6 +18,10 @@ async function holdUntil(page, key, button) {
     await page.getByRole("link", { name: /Play Harbor Relay/ }).click();
     await expect(page).toHaveURL(/\/games\/harbor$/);
     await page.getByRole("button", { name: "Start mission" }).click();
+    const scene=page.locator('canvas[data-renderer="webgl-3d"]');
+    await expect(scene).toBeVisible();
+    assert(await scene.evaluate(c=>c.getContext("webgl2") instanceof WebGL2RenderingContext && c.width>300));
+    if(path) await page.screenshot({path: path+"/harbor-walking-3d.png"});
     await holdUntil(page,"ArrowRight","Enter van");
     await page.keyboard.press("e");
     await expect(page.getByTestId("harbor-objective")).toContainText("Drive to the radio depot");
@@ -26,10 +30,11 @@ async function holdUntil(page, key, button) {
     await page.getByRole("button",{name:"Load the rescue radio"}).click();
     await expect(page.getByTestId("harbor-objective")).toContainText("ferry terminal");
     await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(1110);
+    await expect(page.getByLabel("Objective direction")).toHaveText(/^[ESWN]+ · (0|5) m$/, {timeout:14000});
     await page.keyboard.up("ArrowDown");
     await page.getByRole("button",{name:"Exit van"}).click();
-    await holdUntil(page,"ArrowRight","Deliver the rescue radio");
+    const deliver=page.getByRole("button",{name:"Deliver the rescue radio"});
+    if (!(await deliver.isVisible())) await holdUntil(page,"ArrowRight","Deliver the rescue radio");
     await page.keyboard.press("e");
     await expect(page.getByRole("heading",{name:"Mission complete"})).toBeVisible();
     await page.getByRole("button",{name:"Play again"}).click();
@@ -38,6 +43,7 @@ async function holdUntil(page, key, button) {
     const m = await b.newPage({ ...devices["iPhone 13"], defaultBrowserType: undefined });
     await m.goto(base+"/games/harbor",{timeout:35000});
     await m.getByRole("button",{name:"Start mission"}).tap();
+    await expect(m.locator('canvas[data-renderer="webgl-3d"]')).toBeVisible();
     const right=m.getByRole("button",{name:"Move right"});
     await right.scrollIntoViewIfNeeded();
     const rect=await right.boundingBox();
@@ -50,6 +56,6 @@ async function holdUntil(page, key, button) {
     await expect(m.getByTestId("harbor-objective")).toContainText("Drive to the radio depot");
     assert(await m.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth));
     if(path) await m.screenshot({path: path+"/harbor-mobile.png",fullPage:true});
-    console.log("PASS: game gallery link, full desktop mission, restart, and phone-sized touch movement / interaction without horizontal overflow");
+    console.log("PASS: active WebGL 3D canvas, game gallery link, full desktop mission, restart, and phone-sized touch movement / interaction without horizontal overflow");
   } finally { await b.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

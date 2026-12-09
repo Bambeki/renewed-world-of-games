@@ -4,8 +4,8 @@ import styles from "@/components/campaigns/campaigns.module.css";
 const games = [
   {
     title: "Harbor Relay",
-    kind: "Open district · Single-player mission",
-    text: "Explore a coastal district on foot and by van. Collect a rescue radio and bring it to the ferry terminal.",
+    kind: "3D waterfront · Single-player mission",
+    text: "Explore a 3D coastal district on foot and by van. Collect a rescue radio and bring it to the ferry terminal.",
     href: "/games/harbor",
     action: "Play Harbor Relay",
   },
