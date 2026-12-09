@@ -1,0 +1,55 @@
+const assert = require("node:assert/strict");
+const { chromium, devices, expect } = require("@playwright/test");
+const base = process.env.RWG_HARBOR_URL || "http://127.0.0.1:4197";
+const chrome = process.env.RWG_BROWSER_EXECUTABLE;
+const path = process.env.RWG_HARBOR_SCREENSHOT_DIR;
+async function holdUntil(page, key, button) {
+  await page.keyboard.down(key);
+  try { await page.waitForFunction(label => [...document.querySelectorAll("button")].some(b=>!b.disabled && b.textContent.trim()===label), button, { timeout:9000, polling:"raf" }); }
+  finally { await page.keyboard.up(key); }
+}
+(async () => {
+  const b = await chromium.launch({ executablePath: chrome });
+  try {
+    const page = await b.newPage({ viewport: { width:1280, height:990 } });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.goto(base+"/games", { timeout: 35000 });
+    await page.getByRole("link", { name: /Play Harbor Relay/ }).click();
+    await expect(page).toHaveURL(/\/games\/harbor$/);
+    await page.getByRole("button", { name: "Start mission" }).click();
+    await holdUntil(page,"ArrowRight","Enter van");
+    await page.keyboard.press("e");
+    await expect(page.getByTestId("harbor-objective")).toContainText("Drive to the radio depot");
+    if(path) await page.screenshot({path: path+"/harbor-desktop.png"});
+    await holdUntil(page,"ArrowRight","Load the rescue radio");
+    await page.getByRole("button",{name:"Load the rescue radio"}).click();
+    await expect(page.getByTestId("harbor-objective")).toContainText("ferry terminal");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(1110);
+    await page.keyboard.up("ArrowDown");
+    await page.getByRole("button",{name:"Exit van"}).click();
+    await holdUntil(page,"ArrowRight","Deliver the rescue radio");
+    await page.keyboard.press("e");
+    await expect(page.getByRole("heading",{name:"Mission complete"})).toBeVisible();
+    await page.getByRole("button",{name:"Play again"}).click();
+    await expect(page.getByTestId("harbor-objective")).toContainText("Walk to your van");
+    assert.deepEqual(errors,[]);
+    const m = await b.newPage({ ...devices["iPhone 13"], defaultBrowserType: undefined });
+    await m.goto(base+"/games/harbor",{timeout:35000});
+    await m.getByRole("button",{name:"Start mission"}).tap();
+    const right=m.getByRole("button",{name:"Move right"});
+    await right.scrollIntoViewIfNeeded();
+    const rect=await right.boundingBox();
+    assert(rect);
+    const cdp=await m.context().newCDPSession(m);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});
+    await expect(m.getByRole("button",{name:"Enter van"})).toBeVisible({timeout:4000});
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    await m.getByRole("button",{name:"Enter van"}).tap();
+    await expect(m.getByTestId("harbor-objective")).toContainText("Drive to the radio depot");
+    assert(await m.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth));
+    if(path) await m.screenshot({path: path+"/harbor-mobile.png",fullPage:true});
+    console.log("PASS: game gallery link, full desktop mission, restart, and phone-sized touch movement / interaction without horizontal overflow");
+  } finally { await b.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1;});

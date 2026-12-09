@@ -3,6 +3,13 @@ import CampaignShell from "@/components/campaigns/campaign-shell";
 import styles from "@/components/campaigns/campaigns.module.css";
 const games = [
   {
+    title: "Harbor Relay",
+    kind: "Open district · Single-player mission",
+    text: "Explore a coastal district on foot and by van. Collect a rescue radio and bring it to the ferry terminal.",
+    href: "/games/harbor",
+    action: "Play Harbor Relay",
+  },
+  {
     title: "Football quick play",
     kind: "11 v 11 · No sign-in needed",
     text: "Go straight to the pitch. Choose a formation, play against the computer, or practise finishing against the keeper.",
