@@ -116,13 +116,25 @@ export function createHarborScene(canvas: HTMLCanvasElement) {
   box(van,palette.van,-.16,.94,0,4.35,1.26,2.16);
   box(van,palette.van,-.46,1.98,0,3.71,1.15,2.01);
   box(van,palette.glass,1.42,1.96,0,.08,.72,1.77);
+  for(const z of [-1.09,1.09]) {
+    const side = Math.sign(z);
+    box(van,palette.roof,.18,1.22,z,.047,.89,.035);
+    box(van,palette.roof,.63,1.5,z,.34,.075,.05);
+    box(van,palette.steel,-.88,.84,z,1.96,.102,.041);
+    box(van,palette.glass,.78,1.99,side*1.025,1.07,.68,.055);
+  }
   for(const z of [-1.025,1.025]) {
-    box(van,palette.glass,.78,1.99,z,1.07,.68,.055);
     box(van,palette.white,-.9,1.83,z,1.05,.35,.08);
   }
+  const wheels:T.Group[]=[];
   for(const x of [-1.47,1.38]) for (const z of [-1.04,1.04]) {
-    const wheel=mesh(round,palette.tyre,van,x,.49,z,.55,.35,.55);wheel.rotation.x=Math.PI/2;
-    const hub=mesh(round,palette.steel,van,x,.49,z*1.19,.24,.08,.24);hub.rotation.x=Math.PI/2;
+    const pivot=new T.Group();pivot.position.set(x,.49,z);van.add(pivot);wheels.push(pivot);
+    const wheel=mesh(round,palette.tyre,pivot,0,0,0,.55,.35,.55);wheel.rotation.x=Math.PI/2;
+    const hub=mesh(round,palette.steel,pivot,0,0,Math.sign(z)*.195,.25,.07,.25);hub.rotation.x=Math.PI/2;
+    for(let i=0;i<5;i++){
+      const r=i*Math.PI*2/5;
+      box(pivot,palette.white,Math.cos(r)*.16,Math.sin(r)*.16,Math.sign(z)*.242,.064,.064,.034);
+    }
   }
   for(const z of [-.7,.7]) {
     box(van,palette.warm,2.04,.98,z,.08,.28,.46);
@@ -134,7 +146,7 @@ export function createHarborScene(canvas: HTMLCanvasElement) {
   const diamond=mesh(new T.OctahedronGeometry(.56),palette.gold,beacon,0,5.7,0,1,1.45,1);
   const beamMat=new T.MeshBasicMaterial({color:"#ffd56b",transparent:true,opacity:.19,depthWrite:false});
   mesh(round,beamMat,beacon,0,2.9,0,.17,5.7,.17);
-  let cursorX=14,cursorZ=39,lastX=14,lastZ=39,lastTime=0,walk=0,angle=0;
+  let cursorX=14,cursorZ=39,lastX=14,lastZ=39,lastTime=0,walk=0,roll=0,gait=0;
   let previous: Mission | null = null;
   let width=0,height=0;
   const aim=new T.Vector3(),desired=new T.Vector3(),delta=new T.Vector3(),impact=new T.Vector3(), ray=new T.Ray();
@@ -146,15 +158,20 @@ export function createHarborScene(canvas: HTMLCanvasElement) {
     const fresh=!previous||s.seconds<previous.seconds,dt=fresh?.016:Math.min(.06,(t-lastTime)/1000);
     const x=s.player.x/10,z=s.player.y/10;
     const steps=fresh?0:Math.hypot(x-lastX,z-lastZ);
-    if(fresh){cursorX=x;cursorZ=z;angle=0;walk=0;}
+    if(fresh){cursorX=x;cursorZ=z;roll=0;walk=0;gait=0;}
     cursorX+=(x-cursorX)*(1-Math.exp(-dt*12));cursorZ+=(z-cursorZ)*(1-Math.exp(-dt*12));
-    if(s.driving) angle=s.direction;
-    lastTime=t;lastX=x;lastZ=z;previous=s;
+    if(s.driving && previous?.driving) roll -= Math.hypot(s.van.x-previous.van.x,s.van.y-previous.van.y)/5.5;
+    wheels.forEach(w=>{w.rotation.z=roll;});
+    lastTime=t;lastX=x;lastZ=z;
     person.visible=!s.driving;person.position.set(x,0,z);person.rotation.y=-s.direction;
-    walk+=steps*5.5;
-    const swing=steps>.008 ? Math.sin(walk)*.66 : 0;
+    const walking=!s.driving && !previous?.driving && steps>.008 && s.speed>0;
+    if(walking) walk+=steps*5.5;
+    gait+=((walking?1:0)-gait)*(1-Math.exp(-dt*17));
+    person.position.y=(1-Math.cos(walk*2))*.034*gait;
+    const swing=Math.sin(walk)*.66*gait;
     limbs.forEach(({leg,arm},i)=>{leg.rotation.z=swing*(i?-1:1);arm.rotation.z=-leg.rotation.z*.85;});
-    van.position.set(s.van.x/10,0,s.van.y/10);van.rotation.y=-angle;
+    van.position.set(s.van.x/10,0,s.van.y/10);van.rotation.y=-s.vanHeading;
+    previous=s;
     const target=objective(s);
     beacon.visible=s.phase!=="done";beacon.position.set(target.x/10,0,target.y/10);
     diamond.position.y=5.7+Math.sin(t/350)*.35;diamond.rotation.y=t/650;
